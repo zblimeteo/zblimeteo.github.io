@@ -1,0 +1,25 @@
+name: Refresh visitor totals
+on:
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/visitor-totals.yml'
+      - 'scripts/refresh-visitor-totals.mjs'
+permissions:
+  contents: write
+concurrency: visitor-totals
+jobs:
+  snapshot:
+    if: github.repository == 'zblimeteo/zblimeteo.github.io' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node scripts/refresh-visitor-totals.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
