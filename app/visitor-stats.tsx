@@ -6,9 +6,9 @@ import { feature } from 'topojson-client';
 import world from '@d3-maps/atlas/world/countries/countries-110m';
 import type { VisitorLocation, VisitorSnapshot } from '../db/visitor-stats';
 import { readBrowserCountry, knownAutomation } from '../db/visitor-geolocation';
-import { readVisitorSnapshot, validSavedSnapshot, type SavedVisitorSnapshot } from '../db/visitor-client';
+import { readVisitorSnapshot, type SavedVisitorSnapshot } from '../db/visitor-client';
 import { visitorIdentity } from '../db/visitor-identity';
-import { visitorRequest } from '../db/visitor-request';
+import { mirrorURL, pendingCountry, readCopy, selectSnapshot, submitVisit } from '../db/visitor-sync';
 import MapFrame from './map-frame';
 import type * as GeoJSON from 'geojson';
 
@@ -23,6 +23,7 @@ function storageGet(key: string) {
 function storageSet(key: string, value: string) {
   try { window.localStorage.setItem(key, value); } catch { /* Continue even with restricted storage. */ }
   try { window.sessionStorage.setItem(key, value); } catch { /* Cookies are an additional fallback. */ }
+  if (key === 'zb-visitor-snapshot') return;
   try { document.cookie = `${key}=${value}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`; } catch { /* Never interrupt visitor counts. */ }
 }
 
@@ -64,106 +65,138 @@ function VisitorWorldMap({ locations }: { locations: VisitorLocation[] }) {
 
 export default function VisitorStats() {
   const [snapshot, setSnapshot] = useState<VisitorSnapshot>(emptySnapshot);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'saved' | 'unavailable'>('loading');
+  const [status, setStatus] = useState<'loading' | 'live' | 'mirror' | 'saved' | 'unavailable'>('loading');
   const [savedAt, setSavedAt] = useState('');
+  const [checking, setChecking] = useState(true);
+  const [pending, setPending] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    let cancelled = false;
     const controller = new AbortController();
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const { signal } = controller;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     let registrationTimer: ReturnType<typeof setTimeout> | undefined;
-    let refreshing: Promise<void> | undefined;
-    let registering: Promise<void> | undefined;
-    let live = false;
+    let refreshing = false, registering = false, failures = 0;
     let saved: SavedVisitorSnapshot | undefined;
-    const url = new URL(window.location.href);
-    const endpoint = window.location.hostname === 'zblimeteo.github.io'
-      ? 'https://zhi-bo-li-climate.zbli-meteo.chatgpt.site/api/visit' : '/api/visit';
-    const ownerRequested = url.searchParams.get('owner') === '1';
-    if (ownerRequested) storageSet('zb-owner-visitor-excluded','1');
-    const preview = ['localhost','127.0.0.1'].includes(window.location.hostname) || window.location.hostname.endsWith('.chatgpt.site');
-    const excluded = preview || ownerRequested || storageGet('zb-owner-visitor-excluded') === '1' || knownAutomation(navigator.userAgent, navigator.webdriver);
+    let source: 'saved' | 'mirror' | 'live' = 'saved';
+    const github = location.hostname === 'zblimeteo.github.io';
+    const endpoint = github ? 'https://zhi-bo-li-climate.zbli-meteo.chatgpt.site/api/visit' : '/api/visit';
+    const owner = new URL(location.href).searchParams.get('owner') === '1';
+    if (owner) storageSet('zb-owner-visitor-excluded','1');
+    const excluded = !github || owner || storageGet('zb-owner-visitor-excluded') === '1'
+      || knownAutomation(navigator.userAgent, navigator.webdriver);
 
-    function showSaved(value: unknown) {
-      if (cancelled || live || !validSavedSnapshot(value)) return;
-      if (saved && Date.parse(saved.capturedAt) >= Date.parse(value.capturedAt)) return;
-      saved = value;
-      setSnapshot(value.snapshot); setSavedAt(value.capturedAt); setStatus('saved');
+    function show(value: unknown, kind: typeof source) {
+      if (signal.aborted) return;
+      const best = selectSnapshot(saved, value);
+      if (!best || best !== value) return;
+      if (saved && saved.capturedAt === best.capturedAt && saved.snapshot.total === best.snapshot.total
+        && (source === 'live' || (source === 'mirror' && kind === 'saved'))) return;
+      saved = best;
+      source = kind;
+      if (kind !== 'saved') storageSet('zb-visitor-snapshot', JSON.stringify(best));
+      setSnapshot(best.snapshot);
+      setSavedAt(best.capturedAt);
+      setStatus(kind);
     }
-    function showLive(data: VisitorSnapshot) {
-      if (cancelled) return;
-      live = true;
-      saved = { capturedAt: new Date().toISOString(), snapshot: data };
-      storageSet('zb-visitor-snapshot', JSON.stringify(saved));
-      setSnapshot(data); setSavedAt(saved.capturedAt); setStatus('ready');
+    function live(snapshot: VisitorSnapshot) {
+      show({ capturedAt: new Date().toISOString(), snapshot }, 'live');
     }
-    function refresh() {
-      if (refreshing || cancelled) return refreshing ?? Promise.resolve();
-      clearTimeout(retryTimer);
-      refreshing = readVisitorSnapshot(endpoint, controller.signal).then(showLive).catch(() => {
-        if (cancelled) return;
-        live = false;
-        setStatus(saved ? 'saved' : 'unavailable');
-        retryTimer = setTimeout(() => { void refresh(); }, 30000);
-      }).finally(() => { refreshing = undefined; });
-      return refreshing;
+    async function refresh() {
+      if (refreshing || signal.aborted) return;
+      refreshing = true;
+      clearTimeout(refreshTimer);
+      setChecking(true);
+      source = 'saved';
+      // Check the Pages copy immediately. Check the independent mirror on every
+      // failed or slow read, even if a previous request had succeeded.
+      const local = readCopy('/visitor-snapshot.json', signal).then(v => show(v, 'saved')).catch(() => {});
+      let backup: Promise<void> | undefined;
+      const fallback = () => {
+        if (!github || signal.aborted || backup) return;
+        backup = readCopy(mirrorURL, signal).then(v => show(v, 'mirror')).catch(() => {});
+      };
+      const slow = setTimeout(fallback, 1200);
+      try {
+        live(await readVisitorSnapshot(endpoint, signal, fetch, undefined, {}, 1, 7000));
+      } catch { fallback(); }
+      finally { clearTimeout(slow); }
+      await Promise.all([local, backup]);
+      if (signal.aborted) return;
+      setChecking(false);
+      setStatus(saved ? source : 'unavailable');
+      refreshing = false;
+      refreshTimer = setTimeout(() => { if (!document.hidden) void refresh(); }, saved ? 600000 : 60000);
     }
-    try { showSaved(JSON.parse(storageGet('zb-visitor-snapshot') ?? 'null')); } catch { /* Ignore invalid browser cache. */ }
-    // A dated, real aggregate keeps the map useful if the cross-origin backend is unreachable.
-    void visitorRequest('/visitor-snapshot.json', controller.signal, 8000,
-      response => response.ok ? response.json() : Promise.resolve(null), fetch, { cache: 'no-cache' })
-      .then(showSaved).catch(() => {});
-    function register() {
-      if (excluded || cancelled) return Promise.resolve();
-      if (registering) return registering;
+    async function register() {
+      if (excluded || registering || signal.aborted) return;
+      registering = true;
       clearTimeout(registrationTimer);
-      registering = (async () => {
-        const visitorId = await visitorIdentity();
-        if (cancelled || !visitorId) return;
-        // Lifetime registration, rather than a daily counter. Existing profiles
-        // confirm their ID once after this upgrade and never create another row.
-        if (storageGet('zb-visitor-registered-id') === visitorId && storageGet('zb-visitor-country-status') === 'known') return;
-        const origin = new URL(endpoint, window.location.href).origin;
-        const countryCode = await readBrowserCountry(`${origin}/cdn-cgi/trace`, controller.signal);
-        if (cancelled) return;
-          // Reuse the same browser ID for every retry; INSERT OR IGNORE prevents duplicates.
-          const data = await readVisitorSnapshot(endpoint, controller.signal, fetch, undefined, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ visitorId, path: window.location.pathname, countryCode, countrySource: 'site_edge_trace' }),
-          });
-          storageSet('zb-visit-recorded-at',String(Date.now()));
-          storageSet('zb-visitor-registered-id', visitorId);
-          storageSet('zb-visitor-country-status', countryCode ? 'known' : 'unknown');
-          await refreshing;
-          showLive(data);
-          if (!countryCode) registrationTimer = setTimeout(() => { void register(); }, 60000);
-      })().catch(() => {
-        if (!cancelled) registrationTimer = setTimeout(() => { void register(); }, 30000);
-      }).finally(() => { registering = undefined; });
-      return registering;
+      try {
+        const id = await visitorIdentity();
+        if (!id || signal.aborted) return;
+        const registered = storageGet('zb-visitor-registered-id') === id;
+        if (registered && storageGet('zb-visitor-country-status') === 'known') { setPending(false); return; }
+        const key = 'zb-visitor-pending-country';
+        const country = pendingCountry(id, storageGet(key))
+          || await readBrowserCountry(new URL('/cdn-cgi/trace', endpoint).href, signal);
+        if (signal.aborted) return;
+        if (country) storageSet(key, id + ':' + country);
+        const result = await submitVisit(endpoint, id, location.pathname, country, signal);
+        storageSet('zb-visit-recorded-at', String(Date.now()));
+        storageSet('zb-visitor-registered-id', id);
+        storageSet('zb-visitor-country-status', country ? 'known' : 'unknown');
+        if (country) storageSet(key, '');
+        if (signal.aborted) return;
+        setPending(false);
+        live(result);
+        if (country) return;
+      } catch {
+        if (signal.aborted) return;
+        setPending(true);
+      } finally { registering = false; }
+      registrationTimer = setTimeout(() => { if (!document.hidden) void register(); },
+        Math.min(300000, 30000 * 2 ** Math.min(4, failures++)));
     }
+    try { show(JSON.parse(storageGet('zb-visitor-snapshot') ?? 'null'), 'saved'); } catch { /* Ignore damaged cache. */ }
     const load = () => { void refresh(); void register(); };
-    const online = () => load();
-    const visible = () => { if (document.visibilityState === 'visible') load(); };
-    window.addEventListener('online', online);
+    const visible = () => { if (!document.hidden) load(); };
+    window.addEventListener('online', load);
+    window.addEventListener('pageshow', visible);
     document.addEventListener('visibilitychange', visible);
     load();
-    return () => { cancelled = true; controller.abort(); clearTimeout(retryTimer); clearTimeout(registrationTimer); window.removeEventListener('online', online); document.removeEventListener('visibilitychange', visible); };
+    return () => {
+      controller.abort();
+      clearTimeout(refreshTimer);
+      clearTimeout(registrationTimer);
+      window.removeEventListener('online', load);
+      window.removeEventListener('pageshow', visible);
+      document.removeEventListener('visibilitychange', visible);
+    };
   }, [reloadKey]);
 
+  const available = status !== 'loading' && status !== 'unavailable';
+  const stamp = savedAt && new Intl.DateTimeFormat('en-GB', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC'
+  }).format(new Date(savedAt)) + ' UTC';
+  const label = status === 'live' ? 'Live count' : status === 'mirror' ? 'Latest snapshot' : 'Saved count';
+
   return <section className="visitor-section" aria-labelledby="visitor-heading">
-    <div className="map-heading visitor-heading"><p className="eyebrow" id="visitor-heading"><span /> Visitors</p><p className="visitor-count" aria-live="polite" title="Unique browser profiles; country is the first successfully recorded network exit."><strong>{status === 'ready' || status === 'saved' ? snapshot.total.toLocaleString('en-US') : '—'}</strong><span>Recorded visitors</span></p></div>
+    <div className="map-heading visitor-heading"><p className="eyebrow" id="visitor-heading"><span /> Visitors</p><p className="visitor-count" aria-live="polite" title="Unique browser profiles; country is the first successfully recorded network exit."><strong>{available ? snapshot.total.toLocaleString('en-US') : '—'}</strong><span>Recorded visitors</span></p></div>
     <div className="visitor-layout">
       <VisitorWorldMap locations={snapshot.locations} />
       <aside className="visitor-breakdown" aria-label="Visitors by country">
         <p>Countries</p>
         <div className="visitor-country-scroll" tabIndex={0} role="region" aria-label="Country counts">
-          {status === 'ready' || status === 'saved' ? <ul>{snapshot.locations.map(location => <li key={location.countryCode || 'unknown'}><span>{location.country}</span><strong>{location.visits}</strong></li>)}</ul> : <p className="visitor-status">{status === 'loading' ? 'Loading…' : 'Statistics temporarily unavailable'}</p>}
+          {available ? <ul>{snapshot.locations.map(location => <li key={location.countryCode || 'unknown'}><span>{location.country}</span><strong>{location.visits}</strong></li>)}</ul> : <p className="visitor-status">{status === 'loading' ? 'Loading…' : 'Statistics temporarily unavailable'}</p>}
         </div>
       </aside>
     </div>
-    {status === 'saved' || status === 'unavailable' ? <p className="visitor-note">{status === 'saved' ? `Last available count · ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(savedAt))} UTC` : 'Unable to connect to visitor statistics.'} <button className="visitor-retry" type="button" onClick={() => setReloadKey(key => key + 1)}>Retry</button></p> : null}
+    <p className="visitor-note">
+      <span role="status">{available ? label + ' · ' + stamp : checking ? 'Loading…' : 'Statistics temporarily unavailable'}</span>
+      <button className="visitor-retry" type="button" disabled={checking}
+        onClick={() => setReloadKey(key => key + 1)}>{checking ? 'Refreshing…' : 'Refresh'}</button>
+      {pending ? <span style={{display:'block'}}>Visit pending. This browser will retry automatically.</span> : null}
+    </p>
   </section>;
 }
