@@ -1,7 +1,7 @@
 {
-  "capturedAt": "2026-10-29T08:47:31.3515280Z",
+  "capturedAt": "2026-12-18T08:51:57.560Z",
   "snapshot": {
-    "total": 52,
+    "total": 77,
     "locations": [
       {
         "countryCode": "US",
@@ -9,7 +9,7 @@
         "city": "",
         "latitude": null,
         "longitude": null,
-        "visits": 28
+        "visits": 39
       },
       {
         "countryCode": "SE",
@@ -17,7 +17,31 @@
         "city": "",
         "latitude": null,
         "longitude": null,
-        "visits": 10
+        "visits": 12
+      },
+      {
+        "countryCode": "JP",
+        "country": "Japan",
+        "city": "",
+        "latitude": null,
+        "longitude": null,
+        "visits": 5
+      },
+      {
+        "countryCode": "SG",
+        "country": "Singapore",
+        "city": "",
+        "latitude": null,
+        "longitude": null,
+        "visits": 4
+      },
+      {
+        "countryCode": "GB",
+        "country": "United Kingdom",
+        "city": "",
+        "latitude": null,
+        "longitude": null,
+        "visits": 4
       },
       {
         "countryCode": "DE",
@@ -36,24 +60,16 @@
         "visits": 2
       },
       {
-        "countryCode": "JP",
-        "country": "Japan",
-        "city": "",
-        "latitude": null,
-        "longitude": null,
-        "visits": 2
-      },
-      {
-        "countryCode": "GB",
-        "country": "United Kingdom",
-        "city": "",
-        "latitude": null,
-        "longitude": null,
-        "visits": 2
-      },
-      {
         "countryCode": "CA",
         "country": "Canada",
+        "city": "",
+        "latitude": null,
+        "longitude": null,
+        "visits": 2
+      },
+      {
+        "countryCode": "IE",
+        "country": "Ireland",
         "city": "",
         "latitude": null,
         "longitude": null,
@@ -78,6 +94,14 @@
       {
         "countryCode": "NZ",
         "country": "New Zealand",
+        "city": "",
+        "latitude": null,
+        "longitude": null,
+        "visits": 1
+      },
+      {
+        "countryCode": "NO",
+        "country": "Norway",
         "city": "",
         "latitude": null,
         "longitude": null,
