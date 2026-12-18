@@ -19,9 +19,9 @@ export function sanitize(data, floor = 0) {
 }
 
 async function refresh() {
-  const url = 'https://zhi-bo-li-climate.zbli-meteo.chatgpt.site/api/visit';
+  const url = 'https://zctizfamgjwmtfzsujlv.supabase.co/functions/v1/visit';
   const response = await fetch(url, { signal: AbortSignal.timeout(20000), redirect: 'error',
-    headers: { Origin: 'https://zblimeteo.github.io', Accept: 'application/json' } });
+    headers: { apikey: 'sb_publishable_5yPfr_2aUTLzi_QJQJNTRg_n4CSZ70Q', Origin: 'https://zblimeteo.github.io', Accept: 'application/json' } });
   assert(response.ok && response.headers.get('content-type')?.includes('application/json'),
     'Aggregate unavailable (HTTP ' + response.status + '). Leaving previous totals intact.');
   const data = await response.json();
@@ -31,7 +31,7 @@ async function refresh() {
     ...(body ? ['--method', body.ref ? 'POST' : 'PUT', '--input', '-'] : [])],
     { input: body ? JSON.stringify(body) : undefined, encoding: 'utf8' }));
   const file = 'contents/visitor-snapshot.json';
-  const snapshot = sanitize(data, 71);
+  const snapshot = sanitize(data, 77);
   const refs = gh('git/matching-refs/heads/' + branch);
   if (!refs.some(x => x.ref === 'refs/heads/' + branch)) {
     gh('git/refs', { ref: 'refs/heads/' + branch, sha: process.env.GITHUB_SHA });
@@ -47,4 +47,4 @@ async function refresh() {
   gh(file, { branch, sha: current.sha, message: 'Refresh public visitor country totals',
     content: Buffer.from(JSON.stringify(payload, null, 2) + '\n').toString('base64') });
 }
-if (process.env.GITHUB_ACTIONS === 'true') await refresh();
+if (process.env.GITHUB_ACTIONS === 'true' && process.argv[1]?.endsWith('refresh-visitor-totals.mjs')) await refresh();

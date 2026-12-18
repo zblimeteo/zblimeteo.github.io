@@ -8,7 +8,7 @@ import type { VisitorLocation, VisitorSnapshot } from '../db/visitor-stats';
 import { readBrowserCountry, knownAutomation } from '../db/visitor-geolocation';
 import { readVisitorSnapshot, type SavedVisitorSnapshot } from '../db/visitor-client';
 import { visitorIdentity } from '../db/visitor-identity';
-import { mirrorURL, pendingCountry, readCopy, selectSnapshot, submitVisit } from '../db/visitor-sync';
+import { visitorApiKey, mirrorURL, pendingCountry, readCopy, selectSnapshot, submitVisit } from '../db/visitor-sync';
 import MapFrame from './map-frame';
 import type * as GeoJSON from 'geojson';
 
@@ -56,7 +56,7 @@ function VisitorWorldMap({ locations }: { locations: VisitorLocation[] }) {
       if (!point) return null;
       const [x,y] = point;
       return <g key={location.countryCode} className="visitor-map-marker">
-        <circle cx={x} cy={y} r={Math.min(8, 3 + Math.log1p(location.visits) * 1.5)} vectorEffect="non-scaling-stroke" className="visitor-map-dot"><title>{location.country} · {location.visits} visitors</title></circle>
+        <circle cx={x} cy={y} r={Math.min(8, 3 + Math.log1p(location.visits) * 1.5)} vectorEffect="non-scaling-stroke" className="visitor-map-dot"><title>{location.country} · {location.visits} {location.visits === 1 ? 'visitor' : 'visitors'}</title></circle>
         <text x={x+10} y={y+4}>{location.visits}</text>
       </g>;
     })}
@@ -80,7 +80,7 @@ export default function VisitorStats() {
     let saved: SavedVisitorSnapshot | undefined;
     let source: 'saved' | 'mirror' | 'live' = 'saved';
     const github = location.hostname === 'zblimeteo.github.io';
-    const endpoint = github ? 'https://zhi-bo-li-climate.zbli-meteo.chatgpt.site/api/visit' : '/api/visit';
+    const endpoint = github ? 'https://zctizfamgjwmtfzsujlv.supabase.co/functions/v1/visit' : '/api/visit';
     const owner = new URL(location.href).searchParams.get('owner') === '1';
     if (owner) storageSet('zb-owner-visitor-excluded','1');
     const excluded = !github || owner || storageGet('zb-owner-visitor-excluded') === '1'
@@ -118,7 +118,7 @@ export default function VisitorStats() {
       };
       const slow = setTimeout(fallback, 1200);
       try {
-        live(await readVisitorSnapshot(endpoint, signal, fetch, undefined, {}, 1, 7000));
+        live(await readVisitorSnapshot(endpoint, signal, fetch, undefined, github ? { headers: { apikey: visitorApiKey } } : {}, 1, 7000));
       } catch { fallback(); }
       finally { clearTimeout(slow); }
       await Promise.all([local, backup]);
@@ -142,7 +142,7 @@ export default function VisitorStats() {
           || await readBrowserCountry(new URL('/cdn-cgi/trace', endpoint).href, signal);
         if (signal.aborted) return;
         if (country) storageSet(key, id + ':' + country);
-        const result = await submitVisit(endpoint, id, location.pathname, country, signal);
+        const result = await submitVisit(endpoint, id, country, signal, fetch, registered);
         storageSet('zb-visit-recorded-at', String(Date.now()));
         storageSet('zb-visitor-registered-id', id);
         storageSet('zb-visitor-country-status', country ? 'known' : 'unknown');

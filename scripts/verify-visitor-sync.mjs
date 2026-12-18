@@ -30,14 +30,21 @@ assert.equal(pendingCountry('different-browser',pending), '');
 assert.equal(pendingCountry(id, id + ':XX'), '');
 const lookup = pendingCountry(id, pending) || 'US';
 assert.equal(lookup, 'CN');
-await assert.rejects(submitVisit('/api/visit',id,'/',lookup,signal,blocked));
+await assert.rejects(submitVisit('/api/visit',id,lookup,signal,blocked));
+await submitVisit('/api/visit', id, lookup, signal, async (_url, opts) => {
+  assert.equal(JSON.parse(opts.body).previouslyRegistered, true);
+  return Response.json(data);
+}, true);
 const cn = {countryCode:'CN',country:'China',visits:1};
-const result = await submitVisit('/api/visit',id,'/',lookup,signal,async (url, opts) => {
+const result = await submitVisit('/api/visit',id,lookup,signal,async (url, opts) => {
   assert.equal(opts.method,'POST');
   assert.ok(opts.headers['Content-Type'].startsWith('text/plain'));
   assert.equal(opts.keepalive,true);
+  assert.match(opts.headers.apikey,/^sb_publishable_/);
   const body = await new Request('https://example.invalid' + url, opts).json();
   assert.equal(body.visitorId,id);
+  assert.equal(body.previouslyRegistered,false);
+  assert.equal('path' in body,false);
   assert.equal(body.countryCode,'CN');
   return Response.json({total:data.total+1,locations:[...data.locations,cn]});
 });

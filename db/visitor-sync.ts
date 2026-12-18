@@ -2,6 +2,8 @@ import { visitorRequest } from './visitor-request.ts';
 import { validSavedSnapshot, validSnapshot, type SavedVisitorSnapshot } from './visitor-client.ts';
 import { validCountry } from './visitor-geolocation.ts';
 
+// Browser-only project key. Direct table reads and RPC calls are denied to anon.
+export const visitorApiKey = 'sb_publishable_5yPfr_2aUTLzi_QJQJNTRg_n4CSZ70Q';
 export const mirrorURL = 'https://api.github.com/repos/zblimeteo/zblimeteo.github.io/contents/visitor-snapshot.json?ref=visitor-data';
 
 export function selectSnapshot(current: SavedVisitorSnapshot | undefined, next: unknown) {
@@ -30,16 +32,15 @@ export function pendingCountry(key: string, saved: string | null) {
   return validCountry(saved.slice(key.length + 1));
 }
 
-// The existing route parses the body using request.json(). A simple CORS request
-// removes the OPTIONS round trip. Only a validated response confirms delivery.
-export async function submitVisit(endpoint: string, id: string, path: string, country: string,
-  signal: AbortSignal, fetcher = fetch) {
+// Only a successful and validated response confirms registration.
+export async function submitVisit(endpoint: string, id: string, country: string,
+  signal: AbortSignal, fetcher = fetch, previouslyRegistered = false) {
   return visitorRequest(endpoint, signal, 10000, async response => {
     if (!response.ok) throw new Error('Registration unavailable');
     const data: unknown = await response.json();
     if (!validSnapshot(data) || !data.total) throw new Error('Invalid registration response');
     return data;
-  }, fetcher, { method: 'POST', credentials: 'omit', mode: 'cors', keepalive: true,
-    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-    body: JSON.stringify({ visitorId: id, path, countryCode: country, countrySource: 'site_edge_trace' }) });
+  }, fetcher, { method: 'POST', credentials: 'omit', mode: 'cors', keepalive: true, referrerPolicy: 'no-referrer',
+    headers: { 'Content-Type': 'text/plain;charset=UTF-8', apikey: visitorApiKey },
+    body: JSON.stringify({ visitorId: id, previouslyRegistered, countryCode: country, countrySource: 'site_edge_trace' }) });
 }
