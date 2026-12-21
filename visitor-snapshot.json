@@ -1,7 +1,7 @@
 {
-  "capturedAt": "2026-12-20T14:54:16.721Z",
+  "capturedAt": "2026-12-21T19:07:22.671Z",
   "snapshot": {
-    "total": 78,
+    "total": 79,
     "locations": [
       {
         "countryCode": "US",
@@ -9,7 +9,7 @@
         "city": "",
         "latitude": null,
         "longitude": null,
-        "visits": 39
+        "visits": 40
       },
       {
         "countryCode": "SE",
