@@ -93,7 +93,7 @@ export default function Home() {
       </section>
 
       <section className="featured-section" id="publications">
-        <div className="featured-bar"><h2 className="section-title">Featured research</h2><a href="/publications.html">View all 41 publications ↗</a></div>
+        <div className="featured-bar"><h2 className="section-title">Featured research</h2><a href="/publications.html">View all publications ↗</a></div>
         <ol className="featured-list">
           {featuredResearch.map((paper) => <li key={paper.doi}><small>{paper.doi?.includes('2019EF001276') ? '2019' : paper.year}</small><PublicationLines paper={paper} showOfficialLink /><PublicationHighlights paper={paper} /></li>)}
         </ol>
