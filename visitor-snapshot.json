@@ -1,7 +1,7 @@
 {
-  "capturedAt": "2026-12-28T19:28:32.576Z",
+  "capturedAt": "2026-12-29T10:06:00.497Z",
   "snapshot": {
-    "total": 81,
+    "total": 82,
     "locations": [
       {
         "countryCode": "US",
@@ -102,6 +102,14 @@
       {
         "countryCode": "NO",
         "country": "Norway",
+        "city": "",
+        "latitude": null,
+        "longitude": null,
+        "visits": 1
+      },
+      {
+        "countryCode": "TW",
+        "country": "Taiwan",
         "city": "",
         "latitude": null,
         "longitude": null,
