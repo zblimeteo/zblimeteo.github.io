@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-12-31T07:27:29.657Z",
+  "capturedAt": "2026-12-31T12:04:33.944Z",
   "snapshot": {
     "total": 83,
     "locations": [
@@ -68,12 +68,12 @@
         "visits": 2
       },
       {
-        "countryCode": "HK",
-        "country": "Hong Kong",
+        "countryCode": "CN",
+        "country": "China",
+        "visits": 2,
         "city": "",
         "latitude": null,
-        "longitude": null,
-        "visits": 1
+        "longitude": null
       },
       {
         "countryCode": "IE",
@@ -110,14 +110,6 @@
       {
         "countryCode": "NO",
         "country": "Norway",
-        "city": "",
-        "latitude": null,
-        "longitude": null,
-        "visits": 1
-      },
-      {
-        "countryCode": "TW",
-        "country": "Taiwan",
         "city": "",
         "latitude": null,
         "longitude": null,
