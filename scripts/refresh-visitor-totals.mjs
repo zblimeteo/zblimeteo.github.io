@@ -2,6 +2,7 @@
 // branch keeps the Pages source and deployment history free of automated edits.
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { groupVisitorCountries } from '../db/visitor-countries.mjs';
 
 export function sanitize(data, floor = 0) {
   assert(Number.isSafeInteger(data.total) && data.total >= floor);
@@ -15,7 +16,7 @@ export function sanitize(data, floor = 0) {
     return { countryCode, country, city: '', latitude: null, longitude: null, visits };
   });
   assert.equal(locations.reduce((s, row) => s + row.visits, 0), data.total);
-  return { total: data.total, locations };
+  return groupVisitorCountries({ total: data.total, locations });
 }
 
 async function refresh() {

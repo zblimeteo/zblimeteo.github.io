@@ -7,6 +7,7 @@ import world from '@d3-maps/atlas/world/countries/countries-110m';
 import type { VisitorLocation, VisitorSnapshot } from '../db/visitor-stats';
 import { readBrowserCountry, knownAutomation } from '../db/visitor-geolocation';
 import { readVisitorSnapshot, type SavedVisitorSnapshot } from '../db/visitor-client';
+import { groupVisitorCountries } from '../db/visitor-countries.mjs';
 import { visitorIdentity } from '../db/visitor-identity';
 import { visitorApiKey, mirrorURL, pendingCountry, readCopy, selectSnapshot, submitVisit } from '../db/visitor-sync';
 import MapFrame from './map-frame';
@@ -92,10 +93,11 @@ export default function VisitorStats() {
       if (!best || best !== value) return;
       if (saved && saved.capturedAt === best.capturedAt && saved.snapshot.total === best.snapshot.total
         && (source === 'live' || (source === 'mirror' && kind === 'saved'))) return;
-      saved = best;
+      // Live responses, saved browser data and both fallback copies share one grouping.
+      saved = { ...best, snapshot: groupVisitorCountries(best.snapshot) };
       source = kind;
-      if (kind !== 'saved') storageSet('zb-visitor-snapshot', JSON.stringify(best));
-      setSnapshot(best.snapshot);
+      if (kind !== 'saved') storageSet('zb-visitor-snapshot', JSON.stringify(saved));
+      setSnapshot(saved.snapshot);
       setSavedAt(best.capturedAt);
       setStatus(kind);
     }

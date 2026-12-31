@@ -2,6 +2,27 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mirrorURL, selectSnapshot, readCopy, pendingCountry, submitVisit } from '../db/visitor-sync.ts';
 import { sanitize } from './refresh-visitor-totals.mjs';
+import { groupVisitorCountries } from '../db/visitor-countries.mjs';
+
+const row = (countryCode, country, visits) => ({ countryCode, country, visits, city: '', latitude: null, longitude: null });
+const separate = { total: 19, locations: [
+  row('US', 'United States', 8), row('CN', 'China', 4), row('TW', 'Taiwan', 3),
+  row('HK', 'Hong Kong SAR China', 2), row('MO', 'Macao', 1), row('', 'Unknown location', 1),
+] };
+const original = structuredClone(separate);
+const grouped = groupVisitorCountries(separate);
+assert.deepEqual(grouped, { total: 19, locations: [
+  row('CN', 'China', 10), row('US', 'United States', 8), row('', 'Unknown location', 1),
+] });
+assert.deepEqual(separate, original);
+assert.deepEqual(groupVisitorCountries(grouped), grouped);
+assert.deepEqual(sanitize(separate), grouped);
+assert.deepEqual(sanitize(grouped), grouped);
+for (const code of ['HK', 'MO', 'TW']) {
+  assert.deepEqual(groupVisitorCountries({ total: 1, locations: [row(code, code, 1)] }),
+    { total: 1, locations: [row('CN', 'China', 1)] });
+}
+assert.deepEqual(groupVisitorCountries({ total: 0, locations: [] }), { total: 0, locations: [] });
 
 const { signal } = new AbortController();
 const baseline = JSON.parse(readFileSync(new URL('../public/visitor-snapshot.json', import.meta.url)));
@@ -35,7 +56,10 @@ await submitVisit('/api/visit', id, lookup, signal, async (_url, opts) => {
   assert.equal(JSON.parse(opts.body).previouslyRegistered, true);
   return Response.json(data);
 }, true);
-const cn = {countryCode:'CN',country:'China',visits:1};
+const nextLocations = structuredClone(data.locations);
+const existingChina = nextLocations.find(item => item.countryCode === 'CN');
+if (existingChina) existingChina.visits++;
+else nextLocations.push(row('CN','China',1));
 const result = await submitVisit('/api/visit',id,lookup,signal,async (url, opts) => {
   assert.equal(opts.method,'POST');
   assert.ok(opts.headers['Content-Type'].startsWith('text/plain'));
@@ -46,9 +70,9 @@ const result = await submitVisit('/api/visit',id,lookup,signal,async (url, opts)
   assert.equal(body.previouslyRegistered,false);
   assert.equal('path' in body,false);
   assert.equal(body.countryCode,'CN');
-  return Response.json({total:data.total+1,locations:[...data.locations,cn]});
+  return Response.json({total:data.total+1,locations:nextLocations});
 });
 const recorded = { capturedAt: new Date().toISOString(),snapshot:result };
 assert.equal(selectSnapshot(baseline, recorded), recorded);
 assert.equal(selectSnapshot(recorded, baseline), recorded);
-console.log('Visitor sync passed: blocked API, GitHub copy, stale cache, failed registration and CN retry. No network writes.');
+console.log('Visitor sync passed: China grouping, correct totals, blocked API, GitHub copy, stale cache, failed registration and CN retry. No network writes.');
