@@ -1,7 +1,7 @@
 {
-  "capturedAt": "2026-12-30T11:57:29.503Z",
+  "capturedAt": "2026-12-31T07:27:29.657Z",
   "snapshot": {
-    "total": 82,
+    "total": 83,
     "locations": [
       {
         "countryCode": "US",
@@ -66,6 +66,14 @@
         "latitude": null,
         "longitude": null,
         "visits": 2
+      },
+      {
+        "countryCode": "HK",
+        "country": "Hong Kong",
+        "city": "",
+        "latitude": null,
+        "longitude": null,
+        "visits": 1
       },
       {
         "countryCode": "IE",
